@@ -1,5 +1,36 @@
 
-      - name: Configure JVM 17
+name: Build VYRON APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract VYRON
+        run: |
+          unzip -q VYRON_v1_pronto_para_compilar.zip -d project
+
+      - name: Fix Java JVM Target
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -8,16 +39,10 @@
           p = Path("project/VYRON_v1/app/build.gradle.kts")
           s = p.read_text()
 
-          java_config = """
+          config = """
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
-              }
-          """
-
-          kotlin_config = """
-              kotlinOptions {
-                  jvmTarget = "17"
               }
           """
 
@@ -25,41 +50,38 @@
               r'compileOptions\s*\{.*?\}',
               '',
               s,
+              count=1,
               flags=re.S
           )
 
-          s = re.sub(
-              r'kotlinOptions\s*\{.*?\}',
-              '',
-              s,
-              flags=re.S
-          )
-
-          android_match = re.search(r'android\s*\{', s)
-
-          if not android_match:
+          match = re.search(r'android\s*\{', s)
+          if not match:
               raise SystemExit("Bloco android não encontrado!")
 
-          start = android_match.end()
+          start = match.end()
           depth = 1
           pos = start
 
-          while depth > 0 and pos < len(s):
+          while depth:
               if s[pos] == '{':
                   depth += 1
               elif s[pos] == '}':
                   depth -= 1
               pos += 1
 
-          if depth != 0:
-              raise SystemExit("Bloco android inválido!")
-
-          android_block = s[android_match.start():pos]
-
-          android_block = android_block[:-1] + java_config + kotlin_config + "\n}"
-
-          s = s[:android_match.start()] + android_block + s[pos:]
-
+          s = s[:pos-1] + config + "\n" + s[pos-1:]
           p.write_text(s)
-          print("Java e Kotlin configurados em JVM 17 dentro de android.")
+
+          print("Java configurado para JVM 17.")
           PY
+
+      - name: Build APK
+        run: |
+          cd project/VYRON_v1
+          gradle assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VYRON-APK
+          path: project/VYRON_v1/app/build/outputs/apk/debug/*.apk
