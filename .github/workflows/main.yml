@@ -26,27 +26,69 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extrair projeto VYRON
+      - name: Extrair VYRON
         run: |
           unzip -q VYRON_v1_pronto_para_compilar.zip -d project
 
-      - name: Preparar VYRON 1.1
+      - name: Corrigir configuração JVM do VYRON
         run: |
-          cd project/VYRON_v1
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
 
-          echo "Preparando VYRON versão 1.1"
+          p = Path("project/VYRON_v1/app/build.gradle.kts")
+          s = p.read_text()
 
-          sed -i 's/versionName = "1.0"/versionName = "1.1"/' app/build.gradle.kts || true
+          # Remover configurações antigas
+          s = re.sub(
+              r'compileOptions\s*\{.*?\}',
+              '',
+              s,
+              flags=re.S
+          )
 
-          echo "Projeto preparado."
+          s = re.sub(
+              r'kotlinOptions\s*\{.*?\}',
+              '',
+              s,
+              flags=re.S
+          )
 
-      - name: Verificar arquivos
-        run: |
-          test -f project/VYRON_v1/app/src/main/AndroidManifest.xml
-          test -f project/VYRON_v1/app/src/main/java/com/vyron/performance/MainActivity.kt
-          echo "Arquivos encontrados."
+          # Configuração definitiva no arquivo do projeto extraído
+          config = """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
 
-      - name: Compilar APK
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          """
+
+          match = re.search(r'android\s*\{', s)
+
+          if not match:
+              raise SystemExit("Bloco android não encontrado!")
+
+          pos = match.end()
+          depth = 1
+
+          while depth:
+              if s[pos] == '{':
+                  depth += 1
+              elif s[pos] == '}':
+                  depth -= 1
+              pos += 1
+
+          s = s[:pos-1] + config + "\n" + s[pos-1:]
+
+          p.write_text(s)
+
+          print("VYRON: Java e Kotlin configurados para JVM 17.")
+          PY
+
+      - name: Compilar VYRON
         run: |
           cd project/VYRON_v1
           gradle assembleDebug --no-daemon
