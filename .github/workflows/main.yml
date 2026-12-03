@@ -15,7 +15,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -29,6 +29,59 @@ jobs:
       - name: Extract VYRON
         run: |
           unzip -q VYRON_v1_pronto_para_compilar.zip -d project
+
+      - name: Configure JVM 17
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("project/VYRON_v1/app/build.gradle.kts")
+          s = p.read_text()
+
+          java_config = """
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          """
+
+          if re.search(r'compileOptions\s*\{', s):
+              s = re.sub(
+                  r'compileOptions\s*\{.*?\}',
+                  java_config,
+                  s,
+                  count=1,
+                  flags=re.S
+              )
+          else:
+              s = re.sub(
+                  r'android\s*\{',
+                  lambda m: m.group(0) + java_config,
+                  s,
+                  count=1
+              )
+
+          kotlin_config = """
+          kotlinOptions {
+              jvmTarget = "17"
+          }
+          """
+
+          if re.search(r'kotlinOptions\s*\{', s):
+              s = re.sub(
+                  r'kotlinOptions\s*\{.*?\}',
+                  kotlin_config,
+                  s,
+                  count=1,
+                  flags=re.S
+              )
+          else:
+              s += "\n" + kotlin_config
+
+          p.write_text(s)
+          print("Java 17 e Kotlin JVM 17 configurados.")
+          PY
 
       - name: Build APK
         run: |
