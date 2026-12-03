@@ -1,5 +1,5 @@
 
-name: VYRON - Diagnostico
+name: Build VYRON APK
 
 on:
   workflow_dispatch:
@@ -8,28 +8,35 @@ on:
       - main
 
 jobs:
-  inspect:
+  build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar repositorio
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Inspecionar ZIP
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Extract VYRON
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y unzip
+          unzip -q VYRON_v1_pronto_para_compilar.zip -d project
 
-          ZIP=$(find . -maxdepth 1 -iname "*.zip" -type f | head -n 1)
+      - name: Build APK
+        run: |
+          cd project/VYRON_v1
+          gradle assembleDebug --no-daemon
 
-          if [ -z "$ZIP" ]; then
-            echo "ERRO: nenhum ZIP encontrado"
-            exit 1
-          fi
-
-          echo "ARQUIVO ENCONTRADO: $ZIP"
-          echo "===== CONTEUDO DO ZIP ====="
-          unzip -Z1 "$ZIP" | head -n 150
-
-          echo "===== ARQUIVOS GRADLE ====="
-          unzip -Z1 "$ZIP" | grep -Ei '(^|/)(gradlew|gradlew.bat|build.gradle|build.gradle.kts|settings.gradle|settings.gradle.kts)$' || true
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VYRON-APK
+          path: project/VYRON_v1/app/build/outputs/apk/debug/*.apk
